@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teacher Dashboard - ระบบจัดการเรียนการสอน</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        body { font-family: 'Kanit', sans-serif; background-color: #f0f2f5; margin: 0; }
+        .sidebar { width: 260px; height: 100vh; background: #1a252f; color: white; position: fixed; padding-top: 20px; z-index: 1000; }
+        .sidebar-link { padding: 15px 25px; display: block; color: #adb5bd; text-decoration: none; transition: 0.3s; cursor: pointer; border-left: 4px solid transparent; }
+        .sidebar-link:hover, .sidebar-link.active { background: #2c3e50; color: white; border-left-color: #2dce89; }
+        .main-content { margin-left: 260px; padding: 40px; min-height: 100vh; }
+        .card { border: none; border-radius: 15px; box-shadow: 0 4px 20px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        .content-section { display: none; }
+        .content-section.active { display: block; animation: fadeIn 0.3s; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @media (max-width: 768px) { .sidebar { width: 100%; height: auto; position: relative; } .main-content { margin-left: 0; padding: 20px; } }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <div class="px-4 mb-4">
+        <h4 class="fw-bold text-info"><i class="bi bi-person-workspace me-2"></i>Menu Teacher</h4>
+        <p class="small text-muted" id="teacherNameDisplay">คุณครู: กำลังโหลด...</p>
+    </div>
+    <a class="sidebar-link active" onclick="showSection('students', this)"><i class="bi bi-people-fill me-2"></i> รายชื่อนักเรียน</a>
+    <a class="sidebar-link" onclick="showSection('assignments', this)"><i class="bi bi-journal-plus me-2"></i> สั่งงาน</a>
+    <a class="sidebar-link" onclick="showSection('grading', this)"><i class="bi bi-check2-square me-2"></i> ตรวจงาน</a>
+    <a class="sidebar-link" onclick="showSection('scores', this)"><i class="bi bi-file-earmark-spreadsheet me-2"></i> คะแนนรวม</a>
+    <hr class="mx-3 opacity-25">
+    <a href="index.html" class="sidebar-link text-danger" onclick="localStorage.removeItem('currentUser')">
+        <i class="bi bi-box-arrow-left me-2"></i> ออกจากระบบ
+    </a>
+</div>
+
+<div class="main-content">
+    <div id="students" class="content-section active">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h3 class="fw-bold m-0">รายชื่อนักเรียน</h3>
+            <button class="btn btn-outline-primary btn-sm" onclick="syncDataFromCloud()"><i class="bi bi-arrow-clockwise"></i> อัปเดตข้อมูล</button>
+        </div>
+        <div class="card p-4">
+            <label class="form-label fw-bold"><i class="bi bi-filter-circle me-1"></i> กรองตามห้องเรียน</label>
+            <select id="studentRoomFilter" class="form-select mb-3 w-auto room-selector" onchange="renderCurrentPage()"></select>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr><th>รหัส (Username)</th><th>ชื่อ-นามสกุล</th><th>ห้อง</th><th>เลขที่</th><th class="text-center">จัดการ</th></tr>
+                    </thead>
+                    <tbody id="studentTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="assignments" class="content-section">
+        <h3 class="fw-bold mb-4">สั่งงานใหม่</h3>
+        <div class="card p-4">
+            <div class="mb-3">
+                <label class="form-label fw-bold">หัวข้อสั่งงาน</label>
+                <input type="text" id="assignTitle" class="form-control" placeholder="เช่น ใบงานที่ 1">
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold">รายละเอียดงาน</label>
+                <textarea id="assignDetail" class="form-control" rows="4"></textarea>
+            </div>
+            <button class="btn btn-primary w-100 py-2 mb-3" onclick="createAssignment()"><i class="bi bi-send-fill me-2"></i>ส่งคำสั่งงานไปที่ Cloud</button>
+            <div class="text-center p-2 border rounded" style="cursor:pointer; background: #f8f9fa;" onclick="toggleManageTasks()">
+                <i class="bi bi-list-check"></i> ดู/ลบ รายการงานที่สั่งแล้ว
+            </div>
+        </div>
+        <div id="manageTasksSection" style="display:none;" class="mt-4">
+            <h4 class="fw-bold mb-3 text-secondary">งานที่สั่งในระบบ</h4>
+            <div id="taskListContainer" class="row"></div>
+        </div>
+    </div>
+
+    <div id="grading" class="content-section">
+        <h3 class="fw-bold mb-4">ตรวจงานนักเรียน</h3>
+        <div class="card p-3 mb-3 border-0 shadow-sm">
+            <div class="col-md-4">
+                <label class="form-label fw-bold">เลือกห้องเรียน</label>
+                <select id="gradingRoomFilter" class="form-select room-selector" onchange="renderCurrentPage()"></select>
+            </div>
+        </div>
+        <div class="card p-4">
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead class="table-light">
+                        <tr><th>นักเรียน</th><th>งาน</th><th>วันที่</th><th>ไฟล์</th><th>สถานะ</th><th>จัดการ</th></tr>
+                    </thead>
+                    <tbody id="gradingTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="scores" class="content-section">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h3 class="fw-bold m-0">คะแนนรวมทั้งหมด</h3>
+        </div>
+        <div class="card p-3 mb-3 border-0 shadow-sm">
+            <div class="col-md-4">
+                <label class="form-label fw-bold">เลือกห้องเรียน</label>
+                <select id="scoreRoomFilter" class="form-select room-selector" onchange="renderCurrentPage()"></select>
+            </div>
+        </div>
+        <div class="card p-4">
+            <div class="table-responsive">
+                <table class="table table-bordered text-center align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>ชื่อ-นามสกุล</th><th>ห้อง / เลขที่</th>
+                            <th class="text-success">เก็บ (60)</th><th class="text-warning">กลาง (20)</th>
+                            <th class="text-danger">ปลาย (20)</th><th class="bg-primary text-white">รวม (100)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="scoreTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// *** URL ของ Google Apps Script ของคุณครู ***
+const scriptURL = 'https://script.google.com/macros/s/AKfycbx-O2Dj6ieBABI4h2zXeoECWxo2ZWJZg7LFYOnP7EvhOfh1sH84qWEF32LXMiQkNW4XbQ/exec';
+
+function showSection(sectionId, element) {
+    document.querySelectorAll('.content-section').forEach(s => s.classList.remove('active'));
+    document.getElementById(sectionId).classList.add('active');
+    document.querySelectorAll('.sidebar-link').forEach(l => l.classList.remove('active'));
+    if(element) element.classList.add('active');
+    renderCurrentPage();
+}
+
+async function syncDataFromCloud() {
+    Swal.fire({ title: 'กำลังอัปเดตข้อมูล...', didOpen: () => Swal.showLoading(), allowOutsideClick: false });
+    try {
+        const res = await fetch(scriptURL);
+        const data = await res.json();
+        
+        // เก็บข้อมูลนักเรียนและงานสั่ง
+        localStorage.setItem('users', JSON.stringify(data.students || []));
+        localStorage.setItem('assignments', JSON.stringify(data.tasks || []));
+        
+        // *** จุดสำคัญ: เก็บข้อมูลการส่งงานของนักเรียนลงในชื่อที่ฟังก์ชัน renderGradingTable เรียกใช้ ***
+        localStorage.setItem('all_submissions', JSON.stringify(data.submissions || []));
+        
+        updateRoomDropdowns();
+        renderCurrentPage(); // ฟังก์ชันนี้จะไปเรียก renderGradingTable เอง
+        Swal.close();
+    } catch (err) { 
+        console.error(err);
+        Swal.fire('ผิดพลาด', 'ไม่สามารถเชื่อมต่อ Cloud ได้', 'error'); 
+    }
+}
+
+function updateRoomDropdowns() {
+    const users = JSON.parse(localStorage.getItem('users')) || [];
+    const rooms = [...new Set(users.map(u => u.grade?.toString().trim()).filter(r => r))].sort();
+    document.querySelectorAll('.room-selector').forEach(sel => {
+        const prevValue = sel.value;
+        let options = '<option value="all">ทุกห้องเรียน</option>';
+        rooms.forEach(r => options += `<option value="${r}">ห้อง ${r}</option>`);
+        sel.innerHTML = options;
+        if (prevValue) sel.value = prevValue;
+    });
+}
+
+function renderCurrentPage() {
+    const activeSection = document.querySelector('.content-section.active').id;
+    const students = JSON.parse(localStorage.getItem('users')) || [];
+    const filterMap = { 'students': 'studentRoomFilter', 'grading': 'gradingRoomFilter', 'scores': 'scoreRoomFilter' };
+    const filterValue = document.getElementById(filterMap[activeSection])?.value || 'all';
+
+    const filteredStudents = students.filter(s => filterValue === 'all' || s.grade?.toString().trim() === filterValue.trim());
+    filteredStudents.sort((a, b) => (parseInt(a.no) || 0) - (parseInt(b.no) || 0));
+
+    if (activeSection === 'students') renderStudentTable(filteredStudents);
+    if (activeSection === 'scores') renderScoreTable(filteredStudents);
+    if (activeSection === 'grading') renderGradingTable(filterValue);
+    if (activeSection === 'assignments') renderTaskList();
+}
+
+// --- รายชื่อนักเรียน ---
+function renderStudentTable(data) {
+    const tbody = document.getElementById('studentTableBody');
+    tbody.innerHTML = data.map(std => `
+        <tr>
+            <td>${std.username}</td><td class="fw-bold text-start">${std.fname} ${std.lname}</td>
+            <td>${std.grade}</td><td>${std.no}</td>
+            <td class="text-center"><button class="btn btn-danger btn-sm" onclick="deleteStudent('${std.username}')"><i class="bi bi-trash"></i></button></td>
+        </tr>`).join('') || '<tr><td colspan="5" class="text-center p-4">ไม่มีข้อมูล</td></tr>';
+}
+
+async function deleteStudent(username) {
+    const confirm = await Swal.fire({ title: 'ยืนยันการลบ?', text: `รหัส ${username} จะถูกลบถาวร`, icon: 'warning', showCancelButton: true });
+    if (confirm.isConfirmed) {
+        Swal.fire({ title: 'กำลังลบ...', didOpen: () => Swal.showLoading() });
+        await postToCloud({ action: 'deleteStudent', username });
+        setTimeout(syncDataFromCloud, 1000);
+    }
+}
+
+/// แก้ฟังก์ชันสั่งงาน
+async function createAssignment() {
+    const title = document.getElementById('assignTitle').value.trim();
+    const detail = document.getElementById('assignDetail').value.trim();
+    
+    if(!title) return Swal.fire('เตือน', 'กรุณาระบุหัวข้อ', 'warning');
+
+    Swal.fire({ title: 'กำลังบันทึกลง Google Sheets...', didOpen: () => Swal.showLoading(), allowOutsideClick: false });
+    
+    const payload = { 
+        action: 'createTask', 
+        title: title, 
+        detail: detail,
+        grade: 'ทุกห้องเรียน', // หรือดึงจากหน้าเว็บถ้ามี
+        date: new Date().toLocaleString('th-TH') 
+    };
+
+    try {
+        await postToCloud(payload);
+        
+        // ล้างฟอร์ม
+        document.getElementById('assignTitle').value = '';
+        document.getElementById('assignDetail').value = '';
+        
+        await Swal.fire({ icon: 'success', title: 'บันทึกข้อมูลลงชีตสำเร็จ', timer: 1500 });
+        syncDataFromCloud(); // อัปเดตรายการงานทันที
+    } catch (error) {
+        Swal.fire('ผิดพลาด', 'บันทึกไม่สำเร็จ', 'error');
+    }
+}
+
+// แก้ฟังก์ชันส่งข้อมูล (สำคัญมาก: ห้ามลบ)
+async function postToCloud(data) {
+    const params = new URLSearchParams();
+    for (const key in data) {
+        params.append(key, data[key]);
+    }
+
+    // ใช้ fetch แบบส่ง parameter ตรงๆ เพื่อเลี่ยงปัญหา CORS และการรับข้อมูลผิดพลาด
+    return fetch(scriptURL, {
+        method: 'POST',
+        mode: 'no-cors', // จำเป็นสำหรับ Google Apps Script
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params.toString()
+    });
+}
+
+function toggleManageTasks() {
+    const section = document.getElementById('manageTasksSection');
+    section.style.display = section.style.display === 'none' ? 'block' : 'none';
+    if(section.style.display === 'block') renderTaskList();
+}
+
+function renderTaskList() {
+    const tasks = JSON.parse(localStorage.getItem('assignments')) || [];
+    const container = document.getElementById('taskListContainer');
+    container.innerHTML = tasks.map(t => `
+        <div class="col-md-6 mb-3">
+            <div class="card p-3 shadow-sm border-start border-primary border-4">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <h6 class="fw-bold mb-1">${t.title}</h6>
+                        <p class="small text-muted mb-0">${t.date}</p>
+                    </div>
+                    <button class="btn btn-outline-danger btn-sm" onclick="deleteAssignment('${t.title}')"><i class="bi bi-trash"></i></button>
+                </div>
+            </div>
+        </div>`).join('') || '<p class="text-center text-muted col-12">ไม่พบรายการงานที่เคยสั่ง</p>';
+}
+
+async function deleteAssignment(title) {
+    const confirm = await Swal.fire({ title: 'ลบงานนี้?', text: 'นักเรียนจะไม่เห็นงานนี้อีก', icon: 'warning', showCancelButton: true });
+    if (confirm.isConfirmed) {
+        Swal.fire({ title: 'กำลังลบ...', didOpen: () => Swal.showLoading() });
+        await postToCloud({ action: 'deleteTask', title });
+        setTimeout(syncDataFromCloud, 1000);
+    }
+}
+
+// --- ตรวจงานและคะแนน ---
+function renderGradingTable(filterValue) {
+    const subs = JSON.parse(localStorage.getItem('all_submissions')) || [];
+    const filteredSubs = subs.filter(s => filterValue === 'all' || s.grade?.toString().trim() === filterValue.trim());
+    document.getElementById('gradingTableBody').innerHTML = filteredSubs.slice().reverse().map(s => `
+        <tr>
+            <td class="text-start"><b>${s.studentName}</b><br><small>ห้อง ${s.grade}</small></td>
+            <td>${s.taskTitle}</td><td class="small">${s.submitDate}</td>
+            <td><button class="btn btn-info btn-sm text-white" onclick="viewFile('${s.fileData}')">ดูงาน</button></td>
+            <td><span class="badge ${s.status === 'ตรวจแล้ว' ? 'bg-success' : 'bg-warning text-dark'}">${s.status}</span></td>
+            <td><button class="btn btn-primary btn-sm" onclick="openGradingPopup('${s.username}', '${s.studentName}', '${s.taskTitle}')">ตรวจ</button></td>
+        </tr>`).join('') || '<tr><td colspan="6" class="text-center p-5">ไม่มีการส่งงาน</td></tr>';
+}
+
+function renderScoreTable(data) {
+    document.getElementById('scoreTableBody').innerHTML = data.map(std => {
+        const k = std.keep || 0, m = std.mid || 0, f = std.final || 0;
+        const total = parseFloat(k) + parseFloat(m) + parseFloat(f);
+        return `
+        <tr>
+            <td class="text-start ps-3 fw-bold">${std.fname} ${std.lname}</td><td>${std.grade} / #${std.no}</td>
+            <td class="table-info" onclick="editScoreInline('${std.username}', 'keep', ${k})" style="cursor:pointer"><u>${k}</u></td>
+            <td class="table-warning" onclick="editScoreInline('${std.username}', 'mid', ${m})" style="cursor:pointer"><u>${m}</u></td>
+            <td class="table-danger" onclick="editScoreInline('${std.username}', 'final', ${f})" style="cursor:pointer"><u>${f}</u></td>
+            <td class="bg-primary text-white fw-bold">${total}</td>
+        </tr>`;
+    }).join('') || '<tr><td colspan="6" class="p-4 text-center">ไม่มีข้อมูล</td></tr>';
+}
+
+async function editScoreInline(username, type, oldVal) {
+    const { value: newVal } = await Swal.fire({ title: 'แก้ไขคะแนน', input: 'number', inputValue: oldVal, showCancelButton: true });
+    if (newVal !== undefined) saveScore(username, 'แก้ไขโดยครู', newVal, type);
+}
+
+async function openGradingPopup(username, name, title) {
+    const { value: form } = await Swal.fire({
+        title: 'ให้คะแนน',
+        html: `<select id="sw-type" class="form-select mb-2"><option value="keep">คะแนนเก็บ</option><option value="mid">กลางภาค</option><option value="final">ปลายภาค</option></select>
+               <input id="sw-score" class="form-control" type="number" placeholder="คะแนน">`,
+        preConfirm: () => ({ type: document.getElementById('sw-type').value, score: document.getElementById('sw-score').value })
+    });
+    if (form && form.score) saveScore(username, title, form.score, form.type);
+}
+
+async function saveScore(username, title, score, type) {
+    Swal.fire({ title: 'บันทึก...', didOpen: () => Swal.showLoading() });
+    await postToCloud({ action: 'updateScore', username, taskTitle: title, score, type });
+    setTimeout(syncDataFromCloud, 800);
+}
+
+// ฟังก์ชันส่งข้อมูลเข้า Cloud (Helper)
+async function postToCloud(data) {
+    try {
+        // ใช้ URLSearchParams เพื่อความชัวร์ในการส่งข้อมูล
+        const params = new URLSearchParams();
+        for (const key in data) params.append(key, data[key]);
+        
+        await fetch(scriptURL, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: params.toString()
+        });
+    } catch (e) { console.error("Post Error", e); }
+}
+
+function viewFile(data) {
+    const win = window.open();
+    win.document.write(`<iframe src="${data}" frameborder="0" style="width:100%; height:100%;"></iframe>`);
+}
+
+window.onload = () => {
+    const user = JSON.parse(localStorage.getItem('currentUser'));
+    if (!user || user.role !== 'teacher') {
+        window.location.href = 'index.html';
+    } else {
+        document.getElementById('teacherNameDisplay').innerText = `คุณครู: ${user.fname} ${user.lname}`;
+        syncDataFromCloud();
+    }
+};
+// ฟังก์ชันสำหรับส่งคะแนน (ใส่ในหน้า HTML ของครู)
+async function submitScore() {
+    const score = document.getElementById('scoreInput').value; // ช่องกรอกคะแนน
+    const type = document.getElementById('scoreType').value;   // keep, mid, final
+    
+    // ดึงข้อมูลจากตัวแปรที่เก็บไว้ตอนกดปุ่ม "ให้คะแนน"
+    // (สมมติว่าคุณครูเก็บไว้ในตัวแปร Global หรือดึงจาก Modal)
+    if (!currentSelectedStudent || !currentSelectedTask) {
+        Swal.fire('ผิดพลาด', 'ไม่พบข้อมูลนักเรียนหรือหัวข้องาน', 'error');
+        return;
+    }
+
+    const payload = {
+        action: 'updateScore',
+        username: currentSelectedStudent.username, // ชื่อผู้ใช้นักเรียน
+        taskTitle: currentSelectedTask,           // หัวข้องาน (สำคัญ!)
+        score: parseInt(score),
+        type: type
+    };
+
+    Swal.fire({ title: 'กำลังบันทึกคะแนน...', didOpen: () => Swal.showLoading() });
+
+    try {
+        const response = await fetch(scriptURL, {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        });
+        
+        // หมายเหตุ: ถ้าใช้ mode: 'no-cors' จะอ่าน JSON ตอบกลับไม่ได้ 
+        // ให้เช็คผลจากการ Sync ข้อมูลใหม่แทน
+        Swal.fire('สำเร็จ!', 'บันทึกคะแนนเรียบร้อยแล้ว', 'success');
+        
+        // ปิด Modal และอัปเดตหน้าจอ
+        const modal = bootstrap.Modal.getInstance(document.getElementById('scoreModal'));
+        if (modal) modal.hide();
+        
+        syncDataFromCloud(); // เรียกฟังก์ชันดึงข้อมูลใหม่มาโชว์ทันที
+    } catch (error) {
+        console.error(error);
+        Swal.fire('ผิดพลาด', 'ไม่สามารถบันทึกคะแนนลงระบบได้', 'error');
+    }
+}
+</script>
+</body>
+</html>
